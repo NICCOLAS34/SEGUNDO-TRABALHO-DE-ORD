@@ -1,0 +1,5 @@
+b 100
+b 999999
+i 123456|Jogo Teste|2024|Simulacao|EstudioTeste|PC|
+b 123456
+i 100|Jogo Duplicado|2020|RPG|EstudioX|PC|
