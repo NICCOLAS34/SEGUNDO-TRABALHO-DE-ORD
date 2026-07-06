@@ -1,8 +1,8 @@
 import sys
 from dataclasses import dataclass
 
-ordem = 3
-NULO = 4294967295
+ordem = 5
+NULO = -1
 
 tamcab = 4
 nintspag = 1 + (ordem - 1) + (ordem - 1) + ordem
@@ -16,23 +16,23 @@ class Pagina:
         self.offsets = [NULO] * (ordem - 1)
         self.filhos = [NULO] * ordem
 
-
 def leint4(arq):
     dados = arq.read(4)
     if len(dados) < 4:
         raise ValueError("erro ao ler inteiro")
 
-    return int.from_bytes(dados, byteorder='little')
+    return int.from_bytes(dados, byteorder='little', signed=True)
 
 
 def escreveint4(arq, valor):
-    arq.write(valor.to_bytes(4, 'little'))
+     arq.write(valor.to_bytes(4, 'little', signed=True))
 
 
 def leint2(arq):
     dados = arq.read(2)
     if len(dados) < 2:
         raise ValueError("erro ao ler tamanho")
+    
     return int.from_bytes(dados, 'little')
 
 
@@ -92,16 +92,13 @@ def novoRRN(arqarvb):
     fim = arqarvb.tell()
     return (fim - tamcab) // tampag
 
-
 def leraiz(arqarvb):
     arqarvb.seek(0)
     return leint4(arqarvb)
 
-
 def salvaraiz(arqarvb, raiz):
     arqarvb.seek(0)
     escreveint4(arqarvb, raiz)
-
 
 def buscanapag(chave, pag):
     pos = 0
@@ -207,9 +204,11 @@ def inserechave(arqarvb, chave, offset, rrnatual):
         return [NULO, NULO, NULO, False]
 
     if pag.numChaves < ordem - 1:
+        
         inserechavepromo(chavePro, offsetPro, filhoDpro, pag)
         escrevepag(arqarvb, rrnatual, pag)
         return [NULO, NULO, NULO, False]
+    
     else:
         resultadodivisao = divide(arqarvb, chavePro, offsetPro, filhoDpro, pag)
         chaveMeio = resultadodivisao[0]
@@ -217,12 +216,14 @@ def inserechave(arqarvb, chave, offset, rrnatual):
         rrnNovaPag = resultadodivisao[2]
         pag = resultadodivisao[3]
         novaPag = resultadodivisao[4]
+
         escrevepag(arqarvb, rrnatual, pag)
         escrevepag(arqarvb, rrnNovaPag, novaPag)
+
         return [chaveMeio, offsetMeio, rrnNovaPag, True]
 
-
 def inserenarvore(arqarvb, chave, offset, raiz):
+
     resultadoinsercao = inserechave(arqarvb, chave, offset, raiz)
     chavePro = resultadoinsercao[0]
     offsetPro = resultadoinsercao[1]
@@ -243,15 +244,12 @@ def inserenarvore(arqarvb, chave, offset, raiz):
 
     return raiz
 
-
 def leregistro(arqgames, offset):
+    
     arqgames.seek(offset)
-
     tamanho = leint2(arqgames)
 
     dadosbby = arqgames.read(tamanho)
-    if len(dadosbby) < tamanho:
-        raise ValueError('fim inesperado do arquivo no offset ' + str(offset))
 
     dados = dadosbby.decode('utf-8')
     campos = dados.rstrip('|').split('|')
@@ -260,11 +258,10 @@ def leregistro(arqgames, offset):
     nome = campos[1]
     ano = campos[2]
     genero = campos[3]
-    empresa = campos[4]
+    criadora = campos[4]
     plataforma = campos[5]
 
-    return chave, nome, ano, genero, empresa, plataforma, tamanho
-
+    return chave, nome, ano, genero,criadora, plataforma, tamanho
 
 def escreveregistro(arqgames, linharegistro):
     arqgames.seek(0, 2)
@@ -280,27 +277,12 @@ def escreveregistro(arqgames, linharegistro):
     escreveint2(arqgames, tamanho)
     arqgames.write(dadosbby)
     
-
     return novooff, tamanho
 
-
 def criaindice(nomearqgames, nomearqvb):
-    try:
-        arqgames = open(nomearqgames, 'rb')
-    except FileNotFoundError:
-        print('erro: arquivo "' + nomearqgames + '" não encontrado.')
-        return
-
-    except Exception as e:
-        print('erro ao abrir "' + nomearqgames + '": ' + str(e))
-        return
-
-    try:
-        arqarvb = open(nomearqvb, 'w+b')
-    except Exception as e:
-        print('Erro ao criar "' + nomearqvb + '": ' + str(e))
-        arqgames.close()
-        return
+    
+    arqgames = open(nomearqgames, 'rb')
+    arqarvb = open(nomearqvb, 'w+b')
 
     try:
         raiz = NULO
@@ -309,10 +291,10 @@ def criaindice(nomearqgames, nomearqvb):
         arqgames.seek(0, 2)
         tam_games = arqgames.tell()
         arqgames.seek(0)
-
         offatual = 0
+
         while offatual < tam_games:
-            chave, nome, ano, genero, empresa, plataforma, tamanho = leregistro(arqgames, offatual)
+            chave, nome, ano, genero,   criadora, plataforma, tamanho = leregistro(arqgames, offatual)
             raiz = inserenarvore(arqarvb, chave, offatual, raiz)
             offatual = offatual + 2 + tamanho
 
@@ -320,14 +302,13 @@ def criaindice(nomearqgames, nomearqvb):
         print('Árvore-B criada com sucesso!')
 
     except Exception as e:
-        print('Erro durante a criação do índice: ' + str(e))
+        print('erro durante a criação do índice: ' + str(e))
 
         arqgames.close()
         arqarvb.close()
 
-
 def buscaregistro(arqarvb, chave, raiz, arqgames):
-    print('Busca pelo registro de chave "' + str(chave) + '"')
+    print('busca pela chave ' + str(chave))
 
     resultadobusca = buscanarvore(arqarvb, chave, raiz)
     achou = resultadobusca[0]
@@ -338,18 +319,17 @@ def buscaregistro(arqarvb, chave, raiz, arqgames):
         pag = lepag(arqarvb, rrn_encontrado)
         offset = pag.offsets[pos]
 
-        c, nome, ano, genero, empresa, plataforma, tamanho = leregistro(arqgames, offset)
-        dados = str(c) + '|' + nome + '|' + ano + '|' + genero + '|' + empresa + '|' + plataforma + '|'
+        c, nome, ano, genero,   criadora, plataforma, tamanho = leregistro(arqgames, offset)
+        dados = str(c) + '|' + nome + '|' + ano + '|' + genero + '|' +  criadora + '|' + plataforma + '|'
         print(dados + ' (' + str(tamanho) + ' bytes - offset ' + str(offset) + ')')
     else:
-        print('Erro: chave "' + str(chave) + '" não encontrada')
-
+        print('Erro: chave ' + str(chave) + ' não encontrada')
 
 def insereregistro(arqarvb, linharegistro, raiz, arqgames):
     campos = linharegistro.strip().split('|')
     chave = int(campos[0])
 
-    print('Inserção do registro de chave "' + str(chave) + '"')
+    print('inserção do registro: ' + str(chave) )
 
     resultadobusca = buscanarvore(arqarvb, chave, raiz)
     achou = resultadobusca[0]
@@ -357,54 +337,25 @@ def insereregistro(arqarvb, linharegistro, raiz, arqgames):
     pos_encontrada = resultadobusca[2]
 
     if achou:
-        print('Erro: chave "' + str(chave) + '" duplicada')
+        print('Erro: chave ' + str(chave) + ' duplicada')
         return raiz
 
     novooff, tamanho = escreveregistro(arqgames, linharegistro)
 
     raiz = inserenarvore(arqarvb, chave, novooff, raiz)
 
-    c, nome, ano, genero, empresa, plataforma, tamanho = leregistro(arqgames, novooff)
-    dados = str(c) + '|' + nome + '|' + ano + '|' + genero + '|' + empresa + '|' + plataforma + '|'
+    c, nome, ano, genero,   criadora, plataforma, tamanho = leregistro(arqgames, novooff)
+    dados = str(c) + '|' + nome + '|' + ano + '|' + genero + '|' +  criadora + '|' + plataforma + '|'
     print(dados + ' (' + str(tamanho) + ' bytes - offset ' + str(novooff) + ')')
 
     return raiz
 
-
 def operacoes(operacao, nomearqgames, nomearqvb):
-    try:
-        arqarvb = open(nomearqvb, 'r+b')
-    except FileNotFoundError:
-        print('Erro: arquivo "' + nomearqvb + '" não encontrado. Execute -b primeiro.')
-        return
-    except Exception as e:
-        print('Erro ao abrir arquivos: ' + str(e))
-        return
 
-    try:
-        arqgames = open(nomearqgames, 'r+b')
-    except FileNotFoundError:
-        print('Erro: arquivo "' + nomearqgames + '" não encontrado.')
-        arqarvb.close()
-        return
-    except Exception as e:
-        print('Erro ao abrir arquivos: ' + str(e))
-        arqarvb.close()
-        return
-
-    try:
-        arqdeop = open(operacao, 'r', encode='utf-8')
-    except FileNotFoundError:
-        print('Erro: arquivo de operações "' + operacao + '" não encontrado.')
-        arqarvb.close()
-        arqgames.close()
-        return
-    except Exception as e:
-        print('Erro ao abrir arquivos: ' + str(e))
-        arqarvb.close()
-        arqgames.close()
-        return
-
+    arqarvb = open(nomearqvb, 'r+b')
+    arqgames = open(nomearqgames, 'r+b')
+    arqdeop = open(operacao, 'r', encoding='utf-8')
+   
     try:
         raiz = leraiz(arqarvb)
 
@@ -423,31 +374,18 @@ def operacoes(operacao, nomearqgames, nomearqvb):
             elif tipo == 'i':
                 raiz = insereregistro(arqarvb, argumento, raiz, arqgames)
 
-            else:
-                print('Operação desconhecida: "' + tipo + '" — linha ignorada')
 
         salvaraiz(arqarvb, raiz)
-        print('As operações do arquivo "' + operacao + '" foram executadas com sucesso!')
-
-    except Exception as e:
-        print('Erro durante a execução das operações: ' + str(e))
+        print('As operações do arquivo' + operacao + ' foram concluídas !')
 
     finally:
         arqdeop.close()
         arqgames.close()
         arqarvb.close()
 
-
 def printarvore(nomearqvb):
-    try:
-        arqarvb = open(nomearqvb, 'rb')
-    except FileNotFoundError:
-        print('Erro: arquivo "' + nomearqvb + '" não encontrado. Execute -b primeiro.')
-        return
-    except Exception as e:
-        print('Erro ao abrir "' + nomearqvb + '": ' + str(e))
-        return
-
+    
+    arqarvb = open(nomearqvb, 'rb')
     raiz = leraiz(arqarvb)
 
     arqarvb.seek(0, 2)
@@ -482,10 +420,10 @@ def printarvore(nomearqvb):
                 filhostr = filhostr + ' | '
             i = i + 1
 
-        print('Página ' + str(rrn) + ':')
-        print('Chaves = ' + chavestr)
-        print('Offsets = ' + ofsetstr)
-        print('Filhos = ' + filhostr)
+        print('página ' + str(rrn) + ':')
+        print('chaves = ' + chavestr)
+        print('offsets = ' + ofsetstr)
+        print('filhos = ' + filhostr)
 
         if rrn == raiz:
             print('- - Raiz - -')
@@ -497,10 +435,8 @@ def printarvore(nomearqvb):
 
     arqarvb.close()
 
-
 def main():
     if len(sys.argv) < 2:
-        print('Uso: python projeto.py -b | -e <arquivo_operacoes> | -p')
         sys.exit(1)
 
     flag = sys.argv[1]
@@ -510,19 +446,11 @@ def main():
 
     elif flag == '-e':
         if len(sys.argv) < 3:
-            print('Erro: informe o nome do arquivo de operações.')
-            print('Uso: python projeto.py -e <arquivo_operacoes>')
             sys.exit(1)
         operacoes(sys.argv[2], 'games.dat', 'btree.dat')
 
     elif flag == '-p':
         printarvore('btree.dat')
-
-    else:
-        print('Opção inválida: "' + flag + '"')
-        print('Uso: python projeto.py -b | -e <arquivo_operacoes> | -p')
-        sys.exit(1)
-
 
 if __name__ == '__main__':
     main()
